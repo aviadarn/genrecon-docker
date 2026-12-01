@@ -6,12 +6,22 @@
 # gets a run dir with its config copied from configs/gen.
 W=${GENRECON_WEIGHTS:-/root/weights/genrecon}
 
+# 16 parallel ranges per file, dropping any connection under 1 MB/s: single connections to the TUM
+# server often stall at ~0.3 MB/s. aria2 keeps a .aria2 progress file, so a retry resumes safely.
+# The size is checked against the server's Content-Length, and the zip CRCs (a .pt file is a zip
+# archive) are tested before the file is accepted.
 fetch() {   # <run dir> <checkpoint file> <config under configs/gen>
+  local url="https://kaldir.vc.cit.tum.de/genrecon/$2"
   mkdir -p "$W/$1/ckpts" && cp "/opt/GenRecon/configs/gen/$3" "$W/$1/config.json" || return 1
   cd "$W/$1/ckpts" || return 1
   for try in 1 2 3; do
-    wget -q -c "https://kaldir.vc.cit.tum.de/genrecon/$2" && return 0
-    sleep 10
+    aria2c -q -c -x 16 -s 16 -k 64M --lowest-speed-limit=1M --max-tries=0 --retry-wait=2 \
+      --file-allocation=none "$url" || { sleep 10; continue; }
+    want=$(curl -sI "$url" | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}')
+    if [ "$(stat -c %s "$2")" = "$want" ] && python -c "import sys, zipfile; sys.exit(zipfile.ZipFile(sys.argv[1]).testzip() is not None)" "$2"; then
+      echo "$2 OK ($want bytes, CRC checked)"; return 0
+    fi
+    echo "$2 failed the size/CRC check, downloading again"; rm -f "$2" "$2.aria2"
   done
   return 1
 }

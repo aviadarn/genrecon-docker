@@ -74,6 +74,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         software-properties-common sudo locales less lsb-release \
     && rm -rf /var/lib/apt/lists/*
 
+# aria2: fetch_weights.sh downloads the TUM checkpoints over parallel ranges. Single connections to
+# that server often crawl at ~0.3 MB/s (an 8 h download), while 16 ranges with slow ones dropped
+# reached 115 MiB/s on 2026-12-01.
+#
+# No CUDA forward-compat libraries: when the host driver is older than this CUDA (555 vs 12.6's 560
+# on box 63532147), the NVIDIA container hook puts /usr/local/cuda-*/compat first on the loader
+# path, and on a non-datacenter GPU (RTX A6000) CUDA then fails with error 803. Without them CUDA
+# 12.x runs on any 12.x driver through minor-version compatibility.
+RUN apt-get update && apt-get install -y --no-install-recommends aria2 \
+    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/cuda-*/compat && ldconfig
+
 COPY scripts/ /opt/genrecon-run/
 RUN chmod +x /opt/genrecon-run/*.sh
 
