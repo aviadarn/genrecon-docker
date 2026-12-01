@@ -26,6 +26,8 @@ MODULES = [
 ]
 # provided by the NVIDIA driver on a GPU host, so absent in CI
 DRIVER_LIBS = ("libcuda.so", "libnvidia-")
+# optional plugins that are never loaded here (open3d's TensorFlow ops need TensorFlow)
+SKIP_LIBS = ("open3d_tf_ops",)
 
 
 def static_check() -> list[str]:
@@ -35,14 +37,18 @@ def static_check() -> list[str]:
         if importlib.util.find_spec(top) is None:
             errors.append(f"module not installed: {name}")
     site = pathlib.Path(sysconfig.get_paths()["purelib"])
-    libs = [p for p in site.rglob("*.so*") if p.is_file()]
+    libs = [p for p in site.rglob("*.so*") if p.is_file() and not p.name.startswith(SKIP_LIBS)]
+    # ldd cannot see libraries a wheel bundles and loads itself (torch extensions find libtorch.so
+    # because torch is imported first; pillow.libs/ entries load each other), so a dependency only
+    # counts as missing when no file of that name exists anywhere in site-packages either.
+    bundled = {p.name for p in site.rglob("*.so*")}
     missing = {}
     for lib in libs:
         out = subprocess.run(["ldd", str(lib)], capture_output=True, text=True).stdout
         for line in out.splitlines():
             if "not found" in line:
                 dep = line.split("=>")[0].strip()
-                if not dep.startswith(DRIVER_LIBS):
+                if not dep.startswith(DRIVER_LIBS) and dep not in bundled:
                     missing.setdefault(dep, []).append(str(lib.relative_to(site)))
     for dep, users in sorted(missing.items()):
         errors.append(f"system library missing: {dep} (needed by {users[0]} and {len(users) - 1} more)")
