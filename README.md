@@ -11,12 +11,12 @@ instead of compiling for an hour or more.
 - nvdiffrast, nvdiffrec, CuMesh, FlexGEMM, o-voxel, all compiled for sm_80 / sm_86 / sm_89 (+PTX)
 - GenRecon at a pinned commit, with the DINOv3 path in `configs/pipelines/*.json` pointed at
   `/root/weights/dinov3-vitl16`
-- `/opt/genrecon-run/`: `fetch_weights.sh`, `box_run.sh`, `deadline.sh`
+- `/opt/genrecon-run/`: `fetch_weights.sh`, `box_run.sh`, `deadline.sh`, `check_env.py`
 
 **Not in the image**
-- Model weights. `fetch_weights.sh` downloads GenRecon's checkpoints (TUM, 13.7 GB) and TRELLIS
-  (Hugging Face, 19.5 GB) at run time. It also adds the `config.json` that the released checkpoints
-  lack (GenRecon issue #7).
+- Model weights. `fetch_weights.sh` downloads GenRecon's checkpoints (TUM, 13.7 GB) and the three
+  TRELLIS decoders inference uses (Hugging Face, 2.0 GB) at run time. It also adds the
+  `config.json` that the released checkpoints lack (GenRecon issue #7).
 - DINOv3. It is gated by Meta; bring your own copy to `/root/weights/dinov3-vitl16`.
 - Any scene data.
 
@@ -32,6 +32,11 @@ tmux new -d -s job "bash /opt/genrecon-run/box_run.sh > /root/job.log 2>&1"
 #   rsync -a genrecon_scene root@BOX:/root/house/      # rgb/ + colmap/{cameras,images,points3D}.txt, z-up, metres
 #   ssh root@BOX touch /root/house/READY
 ```
+
+Before downloading anything, `box_run.sh` runs `check_env.py`: it imports every module the
+inference path uses (including ones imported lazily mid-run, such as open3d) and runs small CUDA,
+flash-attn and open3d calls. CI runs `check_env.py --static`, which needs no GPU and also runs `ldd`
+on every compiled library to catch missing system libraries.
 
 `box_run.sh` writes `/root/house/STATUS` (`JOB_DONE`, `JOB_FAILED rc=N` or `SETUP_FAILED ...`) and
 then stops the instance with the box's own scoped `CONTAINER_API_KEY`. The output is in

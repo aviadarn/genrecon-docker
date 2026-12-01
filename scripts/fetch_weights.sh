@@ -16,13 +16,18 @@ fetch() {   # <run dir> <checkpoint file> <config under configs/gen>
   return 1
 }
 
-# the three checkpoints (13.7 GB) in parallel with the TRELLIS download (19.5 GB)
+# The three checkpoints (13.7 GB) in parallel with the TRELLIS decoders (2.0 GB).
+# Inference loads only three decoders from Hugging Face; the flow models are built from GenRecon's
+# configs and checkpoints, and the TRELLIS flow weights named in those configs are for training only.
 fetch ss sparse_structure.pt ss_flow_img/genrecon.json & p1=$!
 fetch shape shape_slat.pt slat_flow_img2shape/genrecon_512.json & p2=$!
 fetch tex texture_slat.pt slat_flow_imgshape2tex/genrecon_512.json & p3=$!
 python -c "
 from huggingface_hub import snapshot_download
-for r in ['microsoft/TRELLIS.2-4B', 'microsoft/TRELLIS-image-large']: print(snapshot_download(r))
+for repo, name in [('microsoft/TRELLIS-image-large', 'ss_dec_conv3d_16l8_fp16'),
+                   ('microsoft/TRELLIS.2-4B', 'shape_dec_next_dc_f16c32_fp16'),
+                   ('microsoft/TRELLIS.2-4B', 'tex_dec_next_dc_f16c32_fp16')]:
+    print(snapshot_download(repo, allow_patterns=[f'ckpts/{name}.json', f'ckpts/{name}.safetensors']), name)
 " || exit 1
 wait $p1 && wait $p2 && wait $p3 || exit 1
 echo WEIGHTS_OK

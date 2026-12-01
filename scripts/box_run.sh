@@ -21,7 +21,10 @@ W=/root/weights/genrecon
 date -u; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 # fail fast, before the 33 GB download, if anything does not load on this GPU/driver
 cd /opt/GenRecon
-python -c "import torch, flash_attn_2_cuda, cumesh, flex_gemm, o_voxel, nvdiffrast.torch; assert torch.cuda.is_available()" \
+# every third-party module the inference path imports, including the lazy ones (open3d is imported
+# only inside point cleaning, which is how a missing libusb once got past this check), plus one real
+# open3d outlier-removal call
+python /opt/genrecon-run/check_env.py \
   && python reconstruct_scene.py --help > /dev/null && python chunked_to_glb.py --help > /dev/null \
   || stop_box "SETUP_FAILED imports"
 echo GR_IMPORTS_OK
@@ -31,7 +34,9 @@ until [ -f /root/house/READY ]; do sleep 20; done
 [ -f /root/weights/dinov3-vitl16/config.json ] || stop_box "SETUP_FAILED no DINOv3 in /root/weights/dinov3-vitl16"
 
 cd /opt/GenRecon
-export OMP_NUM_THREADS=8 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True HF_HUB_OFFLINE=1
+# not HF_HUB_OFFLINE: if inference ever wants a Hugging Face file fetch_weights.sh skipped, it
+# downloads it instead of failing (DINOv3 is a local path, so nothing gated is requested)
+export OMP_NUM_THREADS=8 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 mkdir -p "$OUT"
 python reconstruct_scene.py --mode Iphone --path "$SCENE" --output_path "$OUT" \
   --ss_ckpt $W/ss/ckpts/sparse_structure.pt --shape_ckpt $W/shape/ckpts/shape_slat.pt --tex_ckpt $W/tex/ckpts/texture_slat.pt \
