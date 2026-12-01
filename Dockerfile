@@ -28,13 +28,10 @@ ARG UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
 RUN sed -i -e "s#http://archive.ubuntu.com/ubuntu#${UBUNTU_MIRROR}#g" \
            -e "s#http://security.ubuntu.com/ubuntu#${UBUNTU_MIRROR}#g" /etc/apt/sources.list
 
-# The last line is what vast.ai's SSH launch mode apt-installs before sshd starts; with it already
-# here that step needs no network (box 63517023 never accepted SSH while it waited on apt).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3.10 python3.10-dev python3-pip python-is-python3 \
         git wget curl ca-certificates rsync tmux openssh-server build-essential ninja-build \
         libgl1 libegl1 libglib2.0-0 libgomp1 libjpeg-dev libusb-1.0-0 \
-        software-properties-common sudo locales less lsb-release \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip install --upgrade pip setuptools wheel \
@@ -68,6 +65,14 @@ RUN mkdir -p /tmp/ext && cd /tmp/ext \
  && git submodule update --init --recursive && cd .. && pip install ./FlexGEMM --no-build-isolation \
  && cp -r /opt/GenRecon/o-voxel ./o-voxel && pip install ./o-voxel --no-build-isolation --no-deps \
  && cd / && rm -rf /tmp/ext
+
+# What vast.ai's SSH launch mode apt-installs before sshd starts; with it already here that step
+# needs no network (box 63517023 never accepted SSH while it waited on apt). Installed after pip:
+# it brings Debian Python packages (blinker 1.4 among them) that pip cannot uninstall. They land in
+# /usr/lib/python3/dist-packages, behind pip's /usr/local copies on sys.path.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        software-properties-common sudo locales less lsb-release \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY scripts/ /opt/genrecon-run/
 RUN chmod +x /opt/genrecon-run/*.sh
