@@ -24,7 +24,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3.10 python3.10-dev python3-pip python-is-python3 \
         git wget curl ca-certificates rsync tmux openssh-server build-essential ninja-build \
-        libgl1 libegl1 libglib2.0-0 libgomp1 libjpeg-dev \
+        libgl1 libegl1 libglib2.0-0 libgomp1 libjpeg-dev libusb-1.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip install --upgrade pip setuptools wheel \
