@@ -19,6 +19,12 @@ OUT=${OUT:-/root/house/genrecon_out}
 W=/root/weights/genrecon
 
 date -u; nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+# fail fast, before the 33 GB download, if anything does not load on this GPU/driver
+cd /opt/GenRecon
+python -c "import torch, flash_attn_2_cuda, cumesh, flex_gemm, o_voxel, nvdiffrast.torch; assert torch.cuda.is_available()" \
+  && python reconstruct_scene.py --help > /dev/null && python chunked_to_glb.py --help > /dev/null \
+  || stop_box "SETUP_FAILED imports"
+echo GR_IMPORTS_OK
 bash /opt/genrecon-run/fetch_weights.sh || stop_box "SETUP_FAILED weights"
 date -u
 until [ -f /root/house/READY ]; do sleep 20; done
