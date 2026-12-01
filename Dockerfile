@@ -21,10 +21,20 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TORCH_CUDA_ARCH_LIST=${TORCH_CUDA_ARCH_LIST} \
     MAX_JOBS=${MAX_JOBS}
 
+# archive.ubuntu.com and security.ubuntu.com were both unreachable on 2026-12-01 (the build and a
+# vast box failed on them); Canonical's Azure mirror carries the same packages and stayed up.
+# Kept in the image so apt on a rented box uses it too.
+ARG UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu
+RUN sed -i -e "s#http://archive.ubuntu.com/ubuntu#${UBUNTU_MIRROR}#g" \
+           -e "s#http://security.ubuntu.com/ubuntu#${UBUNTU_MIRROR}#g" /etc/apt/sources.list
+
+# The last line is what vast.ai's SSH launch mode apt-installs before sshd starts; with it already
+# here that step needs no network (box 63517023 never accepted SSH while it waited on apt).
 RUN apt-get update && apt-get install -y --no-install-recommends \
         python3.10 python3.10-dev python3-pip python-is-python3 \
         git wget curl ca-certificates rsync tmux openssh-server build-essential ninja-build \
         libgl1 libegl1 libglib2.0-0 libgomp1 libjpeg-dev libusb-1.0-0 \
+        software-properties-common sudo locales less lsb-release \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip install --upgrade pip setuptools wheel \
